@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Defect Watch — Real-time Line Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #10141A;
+    --panel: #181D24;
+    --panel-2: #1F252D;
+    --line: #2A313B;
+    --text: #E8ECF1;
+    --text-dim: #8B94A3;
+    --amber: #F5A623;
+    --amber-dim: #6B4F1A;
+    --ok: #3DDC97;
+    --danger: #FF5C5C;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-mark {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--ok);
+    transition: background 0.2s;
+  }
+
+  .brand-mark.alert { background: var(--danger); }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin: 0;
+    text-transform: uppercase;
+  }
+
+  .conn-pill {
+    font-size: 12px;
+    color: var(--text-dim);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 4px 12px;
+  }
+
+  .conn-pill.live { color: var(--ok); border-color: var(--ok); }
+  .conn-pill.down { color: var(--danger); border-color: var(--danger); }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .controls label { display: flex; align-items: center; gap: 8px; }
+
+  input[type="range"] { accent-color: var(--amber); }
+
+  main {
+    display: grid;
+    grid-template-columns: 480px 320px;
+    gap: 20px;
+    padding: 20px 28px 28px;
+    justify-content: center;
+  }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; justify-content: stretch; }
+  }
+
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  .video-wrap {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border: 4px solid transparent;
+    transition: border-color 0.15s;
+  }
+
+  .video-wrap.alert { border-color: var(--danger); }
+
+  video, #outputImg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+
+  video { opacity: 0; }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .status-text { color: var(--ok); font-weight: 600; }
+  .status-text.alert { color: var(--danger); }
+
+  .status-meta { color: var(--text-dim); font-size: 12px; }
+
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .panel-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 16px;
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 0 0 12px;
+  }
+
+  .gallery {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .gallery img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+
+  .gallery-empty {
+    color: var(--text-dim);
+    font-size: 12px;
+    grid-column: 1 / -1;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stat-row:last-child { border-bottom: none; }
+  .stat-value { color: var(--amber); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark" id="brandMark"></div>
+    <h1>Defect Watch</h1>
+  </div>
+  <div class="controls">
+    <label>
+      Confidence
+      <input type="range" id="confSlider" min="0.1" max="0.9" step="0.05" value="0.4">
+      <span id="confValue">0.40</span>
+    </label>
+    <label>
+      <input type="checkbox" id="soundToggle" checked>
+      Sound
+    </label>
+    <span class="conn-pill down" id="connPill">connecting…</span>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="video-wrap" id="videoWrap">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="outputImg" alt="live detection feed">
+    </div>
+    <div class="status-bar">
+      <span class="status-text" id="statusText">OK — NO DEFECT</span>
+      <span class="status-meta" id="statusMeta">0 frames processed</span>
+    </div>
+  </section>
+
+  <aside class="side-panel">
+    <div class="panel-card">
+      <p class="panel-title">Session</p>
+      <div class="stat-row"><span>Alerts saved</span><span class="stat-value" id="savedCount">0</span></div>
+      <div class="stat-row"><span>Frames/sec</span><span class="stat-value" id="fpsValue">—</span></div>
+      <div class="stat-row"><span>Last class</span><span class="stat-value" id="lastClass">—</span></div>
+    </div>
+    <div class="panel-card">
+      <p class="panel-title">Recent captures</p>
+      <div class="gallery" id="gallery">
+        <span class="gallery-empty">ยังไม่มีภาพที่บันทึก</span>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<canvas id="captureCanvas" style="display:none;"></canvas>
+
+<script>
+const video = document.getElementById('video');
+const outputImg = document.getElementById('outputImg');
+const canvas = document.getElementById('captureCanvas');
+const ctx = canvas.getContext('2d');
+
+const connPill = document.getElementById('connPill');
+const statusText = document.getElementById('statusText');
+const statusMeta = document.getElementById('statusMeta');
+const videoWrap = document.getElementById('videoWrap');
+const brandMark = document.getElementById('brandMark');
+const savedCountEl = document.getElementById('savedCount');
+const fpsValueEl = document.getElementById('fpsValue');
+const lastClassEl = document.getElementById('lastClass');
+const galleryEl = document.getElementById('gallery');
+const confSlider = document.getElementById('confSlider');
+const confValue = document.getElementById('confValue');
+const soundToggle = document.getElementById('soundToggle');
+
+const SEND_INTERVAL_MS = 200; 
+const BEEP_COOLDOWN_MS = 1500;
+
+let ws = null;
+let framesProcessed = 0;
+let savedCount = 0;
+let lastFrameTime = performance.now();
+let lastBeepTime = 0;
+let sendTimer = null;
+
+function beep() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctxA = new AudioCtx();
+    const osc = ctxA.createOscillator();
+    const gain = ctxA.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 1500;
+    gain.gain.value = 0.2;
+    osc.connect(gain);
+    gain.connect(ctxA.destination);
+    osc.start();
+    setTimeout(() => { osc.stop(); ctxA.close(); }, 300);
+  } catch (e) { console.warn('beep failed', e); }
+}
+
+async function startCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+}
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const conf = confSlider.value;
+  ws = new WebSocket(`${proto}://${location.host}/ws?conf=${conf}`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    connPill.textContent = 'live';
+    connPill.className = 'conn-pill live';
+    startSendLoop();
+  };
+
+  ws.onclose = () => {
+    connPill.textContent = 'reconnecting…';
+    connPill.className = 'conn-pill down';
+    stopSendLoop();
+    setTimeout(connectWS, 1500);
+  };
+
+  ws.onerror = () => ws.close();
+
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    outputImg.src = msg.image;
+
+    framesProcessed += 1;
+    const now = performance.now();
+    const fps = 1000 / (now - lastFrameTime);
+    lastFrameTime = now;
+    fpsValueEl.textContent = fps.toFixed(1);
+    statusMeta.textContent = `${framesProcessed} frames processed`;
+
+    if (msg.detected) {
+      statusText.textContent = `DEFECT DETECTED — ${msg.classes.join(', ')}`;
+      statusText.classList.add('alert');
+      videoWrap.classList.add('alert');
+      brandMark.classList.add('alert');
+      lastClassEl.textContent = msg.classes.join(', ');
+
+      const nowMs = Date.now();
+      if (soundToggle.checked && nowMs - lastBeepTime >= BEEP_COOLDOWN_MS) {
+        beep();
+        lastBeepTime = nowMs;
+      }
+    } else {
+      statusText.textContent = 'OK — NO DEFECT';
+      statusText.classList.remove('alert');
+      videoWrap.classList.remove('alert');
+      brandMark.classList.remove('alert');
+    }
+
+    if (msg.saved) {
+      savedCount += 1;
+      savedCountEl.textContent = savedCount;
+      refreshGallery();
+    }
+  };
+}
+
+function startSendLoop() {
+  sendTimer = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (video.videoWidth === 0) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      if (blob && ws && ws.readyState === WebSocket.OPEN) ws.send(blob);
+    }, 'image/jpeg', 0.7);
+  }, SEND_INTERVAL_MS);
+}
+
+function stopSendLoop() {
+  if (sendTimer) clearInterval(sendTimer);
+  sendTimer = null;
+}
+
+async function refreshGallery() {
+  try {
+    const res = await fetch('/api/alerts');
+    const alerts = await res.json();
+    if (alerts.length === 0) {
+      galleryEl.innerHTML = '<span class="gallery-empty">ยังไม่มีภาพที่บันทึก</span>';
+      return;
+    }
+    galleryEl.innerHTML = alerts.slice(0, 8).map(a => `<img src="${a.url}" alt="${a.name}">`).join('');
+  } catch (e) { console.warn('gallery refresh failed', e); }
+}
+
+confSlider.addEventListener('input', () => {
+  confValue.textContent = parseFloat(confSlider.value).toFixed(2);
+});
+confSlider.addEventListener('change', () => {
+  if (ws) ws.close();
+  connectWS();
+});
+
+(async function init() {
+  try {
+    await startCamera();
+  } catch (e) {
+    statusText.textContent = 'ไม่สามารถเข้าถึงกล้องได้ — กรุณาอนุญาต permission';
+    statusText.classList.add('alert');
+    return;
+  }
+  connectWS();
+  refreshGallery();
+  setInterval(refreshGallery, 10000);
+})();
+</script>
+
+</body>
+</html>

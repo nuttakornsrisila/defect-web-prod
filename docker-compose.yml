@@ -1,0 +1,19 @@
+services:
+  defect-detection:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_URL=${MODEL_URL:-}
+      - CONF_THRESHOLD=0.4
+      - IMG_SIZE=640
+    volumes:
+      - ./alerts:/app/alerts
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped

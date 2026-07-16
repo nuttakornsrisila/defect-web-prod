@@ -1,0 +1,5 @@
+alerts/
+__pycache__/
+*.pyc
+.env
+best.pt
